@@ -41,6 +41,18 @@ namespace NbuildTests
             ValidateAppsYamlFile(appsYamlFile);
         }
 
+        [TestMethod]
+        public void AzureCli_UsesGitHubReleasesForVersionDiscovery()
+        {
+            var manifestPath = Path.Combine(AppContext.BaseDirectory, "apps.yaml");
+            var app = Command.GetApps(manifestPath).Single(app => app.Name == "AzureCLI");
+
+            Assert.IsTrue(Command.TryParseGitHubRepository(app.LatestVersionUrl, out var repository));
+            Assert.AreEqual("Azure/azure-cli", repository);
+            Assert.IsTrue(Command.TryExtractVersion("azure-cli-2.94.1", out var version));
+            Assert.AreEqual("2.94.1", version);
+        }
+
         private void ValidateAppsYamlFile(string appsYamlPath)
         {
             var apps = Command.GetApps(appsYamlPath).ToList();

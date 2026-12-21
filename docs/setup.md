@@ -128,6 +128,10 @@ archive continues to download from `get.helm.sh`. The value should identify
 the GitHub repository (`https://github.com/OWNER/REPOSITORY`); it is not
 required to include a version or release tag.
 
+Azure CLI similarly uses `https://github.com/Azure/azure-cli` to discover
+releases while downloading its MSI from Azure Blob Storage. Without this
+discovery URL, the versioned installer URL reports the pinned version.
+
 For Go, set `LatestVersionUrl` to `https://go.dev/dl/?mode=json` and
 `LatestVersionStrategy` to `go-downloads`. This discovers the newest stable
 Go release instead of reading the pinned version from its installer URL.
