@@ -135,6 +135,35 @@ Go release instead of reading the pinned version from its installer URL.
 **Possible enhancement:** Add a generic JSON discovery strategy if other tools
 need similar feeds, with configurable version and stable-release fields.
 
+#### WSL and Ubuntu
+
+The WSL manifest entry installs the x64 WSL platform package, not Ubuntu or
+the required Windows optional features. Enable the features in an elevated
+PowerShell session and restart Windows when prompted:
+
+```powershell
+dism.exe /online /enable-feature /featurename:Microsoft-Windows-Subsystem-Linux /all /norestart
+dism.exe /online /enable-feature /featurename:VirtualMachinePlatform /all /norestart
+```
+
+WSL 2 also requires hardware virtualization. After restarting, install the
+platform from an elevated PowerShell session:
+
+```powershell
+sdo tool install --manifest .\dev-setup\apps.yaml --name WSL
+```
+
+Install Ubuntu separately for the intended Windows user, unless it is already
+listed by `wsl --list --verbose`:
+
+```powershell
+wsl --install -d Ubuntu
+```
+
+Follow the prompts to complete Ubuntu's initial user setup. See Microsoft's
+[WSL installation guide](https://learn.microsoft.com/en-us/windows/wsl/install)
+for prerequisites and troubleshooting.
+
 ---
 
 ### 3. `dev-setup.ps1`
