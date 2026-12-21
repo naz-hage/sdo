@@ -135,6 +135,14 @@ Go release instead of reading the pinned version from its installer URL.
 **Possible enhancement:** Add a generic JSON discovery strategy if other tools
 need similar feeds, with configurable version and stable-release fields.
 
+#### RipGrep MSVC
+
+The ripgrep executable does not provide Windows file-version metadata, so its
+manifest entry uses `StoredHash` to recognize and verify the pinned version.
+Manifest version updates do not refresh this hash. After updating ripgrep's
+version, update `StoredHash` to the SHA-256 of `rg.exe` from the corresponding
+trusted release archive before installing it.
+
 #### WSL and Ubuntu
 
 The WSL manifest entry installs the x64 WSL platform package, not Ubuntu or
