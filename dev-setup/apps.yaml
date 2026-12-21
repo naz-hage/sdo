@@ -135,6 +135,8 @@ NbuildAppList:
     Version: "1.25.3"
     AppFileName: "$(InstallPath)\\bin\\go.exe"
     WebDownloadFile: "https://go.dev/dl/go$(Version).windows-amd64.msi"
+    LatestVersionUrl: "https://go.dev/dl/?mode=json"
+    LatestVersionStrategy: "go-downloads"
     DownloadedFile: "go.msi"
     InstallCommand: "msiexec.exe"
     InstallArgs: "/i $(DownloadedFile) /quiet /qn INSTALLDIR=\"$(ProgramFiles)\\Go\""

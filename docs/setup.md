@@ -99,7 +99,7 @@ NbuildAppList:
 | `AppFileName`     | The file name of the tool, used to check if it is already installed.        |
 | `WebDownloadFile` | The URL to download the tool.                                               |
 | `LatestVersionUrl` | (Optional) URL used by `tool list` to discover the latest stable release when the download URL is not a GitHub release URL. |
-| `LatestVersionStrategy` | (Optional) Provider-specific discovery strategy, such as `github-tags`, `mongodb-download-page`, or `docker-appcast`. |
+| `LatestVersionStrategy` | (Optional) Provider-specific discovery strategy, such as `github-tags`, `mongodb-download-page`, `docker-appcast`, or `go-downloads` for the Go downloads JSON feed. |
 | `DownloadedFile`  | The name of the downloaded file, used for installation.                    |
 | `InstallCommand`  | The command to install the tool.                                            |
 | `InstallArgs`     | The arguments for the installation command.                                 |
@@ -127,6 +127,13 @@ In this example, Helm releases are discovered from GitHub while the actual
 archive continues to download from `get.helm.sh`. The value should identify
 the GitHub repository (`https://github.com/OWNER/REPOSITORY`); it is not
 required to include a version or release tag.
+
+For Go, set `LatestVersionUrl` to `https://go.dev/dl/?mode=json` and
+`LatestVersionStrategy` to `go-downloads`. This discovers the newest stable
+Go release instead of reading the pinned version from its installer URL.
+
+**Possible enhancement:** Add a generic JSON discovery strategy if other tools
+need similar feeds, with configurable version and stable-release fields.
 
 ---
 

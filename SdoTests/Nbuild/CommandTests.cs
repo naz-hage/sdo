@@ -70,6 +70,122 @@ namespace NbuildTests
         }
 
         [TestMethod]
+        public void TryExtractLatestGoVersion_SelectsHighestStableRelease()
+        {
+            const string feed = """
+                [
+                  {"version":"go1.27rc1","stable":false},
+                  {"version":"go1.27.2","stable":true},
+                  {"version":"go1.27.10","stable":true},
+                  {"version":"go1.28rc1","stable":true},
+                  {"version":"go1.26.12","stable":true}
+                ]
+                """;
+
+            Assert.IsTrue(Command.TryExtractLatestGoVersion(feed, out var version));
+            Assert.AreEqual("1.27.10", version);
+        }
+
+        [TestMethod]
+        [DataRow("""[{"version":"go1.28rc1","stable":false}]""")]
+        [DataRow("""[{"version":null,"stable":true},{"version":"go1.28.0","stable":"true"}]""")]
+        [DataRow("""{}""")]
+        public void TryExtractLatestGoVersion_RejectsFeedsWithoutStableRelease(string feed)
+        {
+            Assert.IsFalse(Command.TryExtractLatestGoVersion(feed, out var version));
+            Assert.AreEqual(string.Empty, version);
+        }
+
+        [TestMethod]
+        public async Task UpdateManifest_GoFeedAndOtherDownload_UpdateIndependently()
+        {
+            var tempDir = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString());
+            Directory.CreateDirectory(tempDir);
+            var manifestPath = Path.Combine(tempDir, "apps.yaml");
+            var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+            listener.Start();
+            var port = ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
+            File.WriteAllText(manifestPath, $$"""
+                Version: "1.2.0"
+                NbuildAppList:
+                  - Name: "Go Lang"
+                    Version: "1.25.3"
+                    AppFileName: 'C:\tools\go.exe'
+                    WebDownloadFile: "https://go.dev/dl/go$(Version).windows-amd64.msi"
+                    LatestVersionUrl: "http://127.0.0.1:{{port}}/go"
+                    LatestVersionStrategy: "go-downloads"
+                    DownloadedFile: "go.msi"
+                    InstallCommand: "msiexec.exe"
+                    InstallArgs: "/i go.msi"
+                    InstallPath: 'C:\tools'
+                    UninstallCommand: "msiexec.exe"
+                    UninstallArgs: "/x go.msi"
+                  - Name: "Other"
+                    Version: "2.0.0"
+                    AppFileName: 'C:\tools\other.exe'
+                    WebDownloadFile: "http://127.0.0.1:{{port}}/other.zip"
+                    DownloadedFile: "other.zip"
+                    InstallCommand: "cmd.exe"
+                    InstallArgs: "/c exit 0"
+                    InstallPath: 'C:\tools'
+                    UninstallCommand: "cmd.exe"
+                    UninstallArgs: "/c exit 0"
+                """);
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            var responseTask = Task.Run(async () =>
+            {
+                var requests = new List<string>();
+                for (var i = 0; i < 2; i++)
+                {
+                    using var client = await listener.AcceptTcpClientAsync(timeout.Token);
+                    using var stream = client.GetStream();
+                    using var reader = new StreamReader(stream, System.Text.Encoding.ASCII, leaveOpen: true);
+                    var request = await reader.ReadLineAsync(timeout.Token);
+                    requests.Add(request ?? string.Empty);
+                    string? line;
+                    do
+                    {
+                        line = await reader.ReadLineAsync(timeout.Token);
+                    }
+                    while (!string.IsNullOrEmpty(line));
+
+                    var body = request?.StartsWith("GET /go ", StringComparison.Ordinal) == true
+                        ? """[{"version":"go1.27.5","stable":true},{"version":"go1.28rc1","stable":false}]"""
+                        : string.Empty;
+                    var headers = body.Length > 0
+                        ? "Content-Type: application/json\r\n"
+                        : "Content-Disposition: attachment; filename=\"other-2.1.0.zip\"\r\n";
+                    var response = System.Text.Encoding.ASCII.GetBytes(
+                        $"HTTP/1.1 200 OK\r\n{headers}Content-Length: {body.Length}\r\nConnection: close\r\n\r\n{body}");
+                    await stream.WriteAsync(response, timeout.Token);
+                }
+
+                return requests;
+            });
+
+            try
+            {
+                var result = Command.UpdateManifest(manifestPath);
+                var requests = await responseTask;
+
+                Assert.IsTrue(result.IsSuccess(), string.Join("; ", result.Output));
+                CollectionAssert.Contains(requests, "GET /go HTTP/1.1");
+                CollectionAssert.Contains(requests, "HEAD /other.zip HTTP/1.1");
+                var apps = Command.GetApps(manifestPath).ToList();
+                var go = apps.Single(app => app.Name == "Go Lang");
+                Assert.AreEqual("1.27.5", go.Version);
+                Assert.AreEqual("https://go.dev/dl/go1.27.5.windows-amd64.msi", go.WebDownloadFile);
+                Assert.AreEqual("2.1.0", apps.Single(app => app.Name == "Other").Version);
+            }
+            finally
+            {
+                listener.Stop();
+                File.Delete(manifestPath);
+                Directory.Delete(tempDir);
+            }
+        }
+
+        [TestMethod]
         public void TryExtractDockerAppcastVersion_ExtractsVersionAndDownloadUrl()
         {
             const string appcast = """

@@ -1527,6 +1527,19 @@ namespace Nbuild
                     out error);
             }
 
+            if (string.Equals(
+                    app.LatestVersionStrategy,
+                    "go-downloads",
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                return TryGetLatestGoVersion(
+                    app,
+                    discoveryUri,
+                    out latestVersion,
+                    out latestUrl,
+                    out error);
+            }
+
             return discoveryUri.Host.Equals("github.com", StringComparison.OrdinalIgnoreCase)
                 ? TryGetLatestGitHubVersion(app, discoveryUri, out latestVersion, out latestUrl, out error)
                 : TryGetLatestDownloadVersion(app, downloadUri, out latestVersion, out latestUrl, out error);
@@ -1777,6 +1790,86 @@ namespace Nbuild
                 System.Text.RegularExpressions.RegexOptions.IgnoreCase);
             version = versionMatch.Groups["version"].Value;
             return version.Length > 0;
+        }
+
+        private static bool TryGetLatestGoVersion(
+            NbuildApp app,
+            Uri discoveryUri,
+            out string? latestVersion,
+            out string? latestUrl,
+            out string error)
+        {
+            latestVersion = null;
+            latestUrl = null;
+            error = string.Empty;
+
+            try
+            {
+                using var response = LatestVersionClient.GetAsync(
+                    discoveryUri,
+                    HttpCompletionOption.ResponseHeadersRead).GetAwaiter().GetResult();
+                if (!response.IsSuccessStatusCode)
+                {
+                    error = $"Failed to discover the latest version for '{app.Name}' ({(int)response.StatusCode} {response.ReasonPhrase}).";
+                    return false;
+                }
+
+                if (!TryExtractLatestGoVersion(
+                        response.Content.ReadAsStringAsync().GetAwaiter().GetResult(),
+                        out var parsedVersion))
+                {
+                    error = "The Go downloads feed did not identify a supported stable version.";
+                    return false;
+                }
+
+                latestVersion = parsedVersion;
+                latestUrl = ReplaceAppVersion(app.WebDownloadFile, app.Version, parsedVersion);
+                return true;
+            }
+            catch (HttpRequestException ex)
+            {
+                error = $"Failed to discover the latest version for '{app.Name}': {ex.Message}";
+                return false;
+            }
+            catch (JsonException ex)
+            {
+                error = $"Failed to parse the latest version for '{app.Name}': {ex.Message}";
+                return false;
+            }
+        }
+
+        internal static bool TryExtractLatestGoVersion(string feed, out string version)
+        {
+            version = string.Empty;
+            using var document = JsonDocument.Parse(feed);
+            if (document.RootElement.ValueKind != JsonValueKind.Array)
+            {
+                return false;
+            }
+
+            Version? latest = null;
+            foreach (var release in document.RootElement.EnumerateArray())
+            {
+                if (release.ValueKind != JsonValueKind.Object ||
+                    !release.TryGetProperty("stable", out var stable) ||
+                    stable.ValueKind != JsonValueKind.True ||
+                    !release.TryGetProperty("version", out var versionProperty) ||
+                    versionProperty.ValueKind != JsonValueKind.String)
+                {
+                    continue;
+                }
+
+                var match = Regex.Match(versionProperty.GetString() ?? string.Empty, @"^go(?<version>\d+\.\d+(?:\.\d+)?)$");
+                if (match.Success &&
+                    Version.TryParse(match.Groups["version"].Value, out var candidate) &&
+                    (latest == null || candidate > latest))
+                {
+                    latest = candidate;
+                    version = match.Groups["version"].Value;
+                }
+            }
+
+            return latest != null;
         }
 
         private static bool TryGetLatestDockerVersion(
