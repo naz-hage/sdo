@@ -1532,9 +1532,26 @@ namespace Nbuild
                     "go-downloads",
                     StringComparison.OrdinalIgnoreCase))
             {
-                return TryGetLatestGoVersion(
+                return TryGetLatestJsonVersion(
                     app,
                     discoveryUri,
+                    "Go downloads",
+                    TryExtractLatestGoVersion,
+                    out latestVersion,
+                    out latestUrl,
+                    out error);
+            }
+
+            if (string.Equals(
+                    app.LatestVersionStrategy,
+                    "node-downloads",
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                return TryGetLatestJsonVersion(
+                    app,
+                    discoveryUri,
+                    "Node.js downloads",
+                    TryExtractLatestNodeVersion,
                     out latestVersion,
                     out latestUrl,
                     out error);
@@ -1792,9 +1809,13 @@ namespace Nbuild
             return version.Length > 0;
         }
 
-        private static bool TryGetLatestGoVersion(
+        private delegate bool TryExtractJsonVersion(string feed, out string version);
+
+        private static bool TryGetLatestJsonVersion(
             NbuildApp app,
             Uri discoveryUri,
+            string feedName,
+            TryExtractJsonVersion tryExtractVersion,
             out string? latestVersion,
             out string? latestUrl,
             out string error)
@@ -1814,11 +1835,11 @@ namespace Nbuild
                     return false;
                 }
 
-                if (!TryExtractLatestGoVersion(
+                if (!tryExtractVersion(
                         response.Content.ReadAsStringAsync().GetAwaiter().GetResult(),
                         out var parsedVersion))
                 {
-                    error = "The Go downloads feed did not identify a supported stable version.";
+                    error = $"The {feedName} feed did not identify a supported stable version.";
                     return false;
                 }
 
@@ -1860,6 +1881,43 @@ namespace Nbuild
                 }
 
                 var match = Regex.Match(versionProperty.GetString() ?? string.Empty, @"^go(?<version>\d+\.\d+(?:\.\d+)?)$");
+                if (match.Success &&
+                    Version.TryParse(match.Groups["version"].Value, out var candidate) &&
+                    (latest == null || candidate > latest))
+                {
+                    latest = candidate;
+                    version = match.Groups["version"].Value;
+                }
+            }
+
+            return latest != null;
+        }
+
+        internal static bool TryExtractLatestNodeVersion(string feed, out string version)
+        {
+            version = string.Empty;
+            using var document = JsonDocument.Parse(feed);
+            if (document.RootElement.ValueKind != JsonValueKind.Array)
+            {
+                return false;
+            }
+
+            Version? latest = null;
+            foreach (var release in document.RootElement.EnumerateArray())
+            {
+                if (release.ValueKind != JsonValueKind.Object ||
+                    !release.TryGetProperty("version", out var versionProperty) ||
+                    versionProperty.ValueKind != JsonValueKind.String ||
+                    !release.TryGetProperty("files", out var files) ||
+                    files.ValueKind != JsonValueKind.Array ||
+                    !files.EnumerateArray().Any(file =>
+                        file.ValueKind == JsonValueKind.String &&
+                        file.GetString() == "win-x64-zip"))
+                {
+                    continue;
+                }
+
+                var match = Regex.Match(versionProperty.GetString() ?? string.Empty, @"^v(?<version>\d+\.\d+\.\d+)$");
                 if (match.Success &&
                     Version.TryParse(match.Groups["version"].Value, out var candidate) &&
                     (latest == null || candidate > latest))

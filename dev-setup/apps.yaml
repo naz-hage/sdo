@@ -119,7 +119,7 @@ NbuildAppList:
     InstallPath: "$(ProgramFiles)\\GitHub CLI"
     UninstallCommand: "pwsh.exe"
     UninstallArgs: "-Command Remove-Item -Path '$(InstallPath)' -Recurse -Force"
-    StoredHash: "d303d8ac3f5e9438bf7c977b64dd6425513eae46218f8881d30694f28c1d0dfd"
+    StoredHash: "0f91a3524706cd8dd4842ba269d972952683e5380dbf73c86330195e7a6e8cab"
     AddToPath: true
   - Name: "Git for Windows"
     Version: "2.56.1"
@@ -207,10 +207,13 @@ NbuildAppList:
     UninstallCommand: "pwsh.exe"
     UninstallArgs: "-Command Remove-Item -Path '$(InstallPath)' -Recurse -Force"
     StoredHash: "940579ceb8363bcd3baac5514f30a708ee3abe3fb0d3d7ce66894d50dac58043"
+    AddToPath: true
   - Name: "Node.js"
-    Version: "22.21.0"
+    Version: "26.15.1"
     AppFileName: "$(InstallPath)\\node.exe"
     WebDownloadFile: "https://nodejs.org/dist/v$(Version)/node-v$(Version)-win-x64.zip"
+    LatestVersionUrl: "https://nodejs.org/dist/index.json"
+    LatestVersionStrategy: "node-downloads"
     DownloadedFile: "node-v$(Version)-win-x64.zip"
     InstallCommand: "pwsh.exe"
     InstallArgs: "-Command Expand-Archive -Path node-v$(Version)-win-x64.zip -DestinationPath '$(ProgramFiles)\\nodejs-temp' -Force; Move-Item -Path '$(ProgramFiles)\\nodejs-temp\\node-v$(Version)-win-x64\\*' -Destination '$(InstallPath)' -Force; Remove-Item -Path '$(ProgramFiles)\\nodejs-temp' -Recurse -Force"

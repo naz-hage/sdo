@@ -97,7 +97,35 @@ namespace NbuildTests
         }
 
         [TestMethod]
-        public async Task UpdateManifest_GoFeedAndOtherDownload_UpdateIndependently()
+        public void TryExtractLatestNodeVersion_SelectsHighestStableWindowsRelease()
+        {
+            const string feed = """
+                [
+                  {"version":"v27.0.0-rc.1","files":["win-x64-zip"]},
+                  {"version":"v26.2.0","files":["win-x64-zip"]},
+                  {"version":"v26.10.0","files":["win-x64-zip"]},
+                  {"version":"v28.0.0","files":["linux-x64"]},
+                  {"version":"v25.9.0","files":["win-x64-zip"]}
+                ]
+                """;
+
+            Assert.IsTrue(Command.TryExtractLatestNodeVersion(feed, out var version));
+            Assert.AreEqual("26.10.0", version);
+        }
+
+        [TestMethod]
+        [DataRow("""[{"version":"v27.0.0-rc.1","files":["win-x64-zip"]}]""")]
+        [DataRow("""[{"version":"v26.0.0","files":["linux-x64"]}]""")]
+        [DataRow("""[{"version":null,"files":["win-x64-zip"]},{"version":"v26.0.0","files":null}]""")]
+        [DataRow("""{}""")]
+        public void TryExtractLatestNodeVersion_RejectsFeedsWithoutStableWindowsRelease(string feed)
+        {
+            Assert.IsFalse(Command.TryExtractLatestNodeVersion(feed, out var version));
+            Assert.AreEqual(string.Empty, version);
+        }
+
+        [TestMethod]
+        public async Task UpdateManifest_GoNodeAndOtherDownload_UpdateIndependently()
         {
             var tempDir = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString());
             Directory.CreateDirectory(tempDir);
@@ -120,6 +148,18 @@ namespace NbuildTests
                     InstallPath: 'C:\tools'
                     UninstallCommand: "msiexec.exe"
                     UninstallArgs: "/x go.msi"
+                  - Name: "Node.js"
+                    Version: "22.21.0"
+                    AppFileName: 'C:\tools\node.exe'
+                    WebDownloadFile: "https://nodejs.org/dist/v$(Version)/node-v$(Version)-win-x64.zip"
+                    LatestVersionUrl: "http://127.0.0.1:{{port}}/node"
+                    LatestVersionStrategy: "node-downloads"
+                    DownloadedFile: "node.zip"
+                    InstallCommand: "cmd.exe"
+                    InstallArgs: "/c exit 0"
+                    InstallPath: 'C:\tools'
+                    UninstallCommand: "cmd.exe"
+                    UninstallArgs: "/c exit 0"
                   - Name: "Other"
                     Version: "2.0.0"
                     AppFileName: 'C:\tools\other.exe'
@@ -135,7 +175,7 @@ namespace NbuildTests
             var responseTask = Task.Run(async () =>
             {
                 var requests = new List<string>();
-                for (var i = 0; i < 2; i++)
+                for (var i = 0; i < 3; i++)
                 {
                     using var client = await listener.AcceptTcpClientAsync(timeout.Token);
                     using var stream = client.GetStream();
@@ -149,9 +189,12 @@ namespace NbuildTests
                     }
                     while (!string.IsNullOrEmpty(line));
 
-                    var body = request?.StartsWith("GET /go ", StringComparison.Ordinal) == true
-                        ? """[{"version":"go1.27.5","stable":true},{"version":"go1.28rc1","stable":false}]"""
-                        : string.Empty;
+                    var body = request switch
+                    {
+                        "GET /go HTTP/1.1" => """[{"version":"go1.27.5","stable":true},{"version":"go1.28rc1","stable":false}]""",
+                        "GET /node HTTP/1.1" => """[{"version":"v27.0.0-rc.1","files":["win-x64-zip"]},{"version":"v26.15.1","files":["win-x64-zip"]}]""",
+                        _ => string.Empty
+                    };
                     var headers = body.Length > 0
                         ? "Content-Type: application/json\r\n"
                         : "Content-Disposition: attachment; filename=\"other-2.1.0.zip\"\r\n";
@@ -170,11 +213,15 @@ namespace NbuildTests
 
                 Assert.IsTrue(result.IsSuccess(), string.Join("; ", result.Output));
                 CollectionAssert.Contains(requests, "GET /go HTTP/1.1");
+                CollectionAssert.Contains(requests, "GET /node HTTP/1.1");
                 CollectionAssert.Contains(requests, "HEAD /other.zip HTTP/1.1");
                 var apps = Command.GetApps(manifestPath).ToList();
                 var go = apps.Single(app => app.Name == "Go Lang");
                 Assert.AreEqual("1.27.5", go.Version);
                 Assert.AreEqual("https://go.dev/dl/go1.27.5.windows-amd64.msi", go.WebDownloadFile);
+                var node = apps.Single(app => app.Name == "Node.js");
+                Assert.AreEqual("26.15.1", node.Version);
+                Assert.AreEqual("https://nodejs.org/dist/v26.15.1/node-v26.15.1-win-x64.zip", node.WebDownloadFile);
                 Assert.AreEqual("2.1.0", apps.Single(app => app.Name == "Other").Version);
             }
             finally

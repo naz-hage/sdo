@@ -99,7 +99,7 @@ NbuildAppList:
 | `AppFileName`     | The file name of the tool, used to check if it is already installed.        |
 | `WebDownloadFile` | The URL to download the tool.                                               |
 | `LatestVersionUrl` | (Optional) URL used by `tool list` to discover the latest stable release when the download URL is not a GitHub release URL. |
-| `LatestVersionStrategy` | (Optional) Provider-specific discovery strategy, such as `github-tags`, `mongodb-download-page`, `docker-appcast`, or `go-downloads` for the Go downloads JSON feed. |
+| `LatestVersionStrategy` | (Optional) Provider-specific discovery strategy, such as `github-tags`, `mongodb-download-page`, `docker-appcast`, `go-downloads`, or `node-downloads`. |
 | `DownloadedFile`  | The name of the downloaded file, used for installation.                    |
 | `InstallCommand`  | The command to install the tool.                                            |
 | `InstallArgs`     | The arguments for the installation command.                                 |
@@ -113,8 +113,8 @@ NbuildAppList:
 `LatestVersionUrl` is not required for normal installation or for tools that
 use a pinned manifest version. The `tool list` command can discover a release
 automatically when `WebDownloadFile` is a GitHub release download URL.
-Add `LatestVersionUrl` only when the download host is different from the
-release host, such as Helm:
+Set `LatestVersionUrl` when discovery requires a different URL from the
+download URL, such as Helm's GitHub repository:
 
 ```yaml
 - Name: "Helm"
@@ -131,6 +131,10 @@ required to include a version or release tag.
 For Go, set `LatestVersionUrl` to `https://go.dev/dl/?mode=json` and
 `LatestVersionStrategy` to `go-downloads`. This discovers the newest stable
 Go release instead of reading the pinned version from its installer URL.
+
+For Node.js, set `LatestVersionUrl` to `https://nodejs.org/dist/index.json` and
+`LatestVersionStrategy` to `node-downloads`. This selects the highest stable
+release with a Windows x64 ZIP, including non-LTS releases.
 
 **Possible enhancement:** Add a generic JSON discovery strategy if other tools
 need similar feeds, with configurable version and stable-release fields.
