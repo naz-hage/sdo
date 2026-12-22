@@ -588,6 +588,45 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="2. apps.yaml">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#ripgrep-msvc" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        RipGrep MSVC
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#windows-terminal" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Windows Terminal
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#wsl-and-ubuntu" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        WSL and Ubuntu
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
         
           <li class="md-nav__item">
@@ -1401,7 +1440,7 @@
 </tr>
 <tr>
 <td><code>LatestVersionStrategy</code></td>
-<td>(Optional) Provider-specific discovery strategy, such as <code>github-tags</code>, <code>mongodb-download-page</code>, or <code>docker-appcast</code>.</td>
+<td>(Optional) Provider-specific discovery strategy, such as <code>github-tags</code>, <code>mongodb-download-page</code>, <code>docker-appcast</code>, <code>go-downloads</code>, or <code>node-downloads</code>.</td>
 </tr>
 <tr>
 <td><code>DownloadedFile</code></td>
@@ -1444,8 +1483,8 @@
 <p><code>LatestVersionUrl</code> is not required for normal installation or for tools that
 use a pinned manifest version. The <code>tool list</code> command can discover a release
 automatically when <code>WebDownloadFile</code> is a GitHub release download URL.
-Add <code>LatestVersionUrl</code> only when the download host is different from the
-release host, such as Helm:</p>
+Set <code>LatestVersionUrl</code> when discovery requires a different URL from the
+download URL, such as Helm's GitHub repository:</p>
 <div class="highlight"><pre><span></span><code><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">Name</span><span class="p">:</span><span class="w"> </span><span class="s">"Helm"</span>
 <span class="w">  </span><span class="nt">Version</span><span class="p">:</span><span class="w"> </span><span class="s">"3.21.3"</span>
 <span class="w">  </span><span class="nt">WebDownloadFile</span><span class="p">:</span><span class="w"> </span><span class="s">"https://get.helm.sh/helm-v$(Version)-windows-amd64.zip"</span>
@@ -1455,6 +1494,63 @@ release host, such as Helm:</p>
 archive continues to download from <code>get.helm.sh</code>. The value should identify
 the GitHub repository (<code>https://github.com/OWNER/REPOSITORY</code>); it is not
 required to include a version or release tag.</p>
+<p>Azure CLI similarly uses <code>https://github.com/Azure/azure-cli</code> to discover
+releases while downloading its MSI from Azure Blob Storage. Without this
+discovery URL, the versioned installer URL reports the pinned version.
+Its <code>StoredHash</code> identifies the installed Azure CLI core <code>__init__.pyc</code>,
+which contains the CLI version; the <code>az.cmd</code> launcher is not version-specific.
+Calculate the hash from that file in the corresponding trusted MSI release.</p>
+<p>For Go, set <code>LatestVersionUrl</code> to <code>https://go.dev/dl/?mode=json</code> and
+<code>LatestVersionStrategy</code> to <code>go-downloads</code>. This discovers the newest stable
+Go release instead of reading the pinned version from its installer URL.</p>
+<p>For Node.js, set <code>LatestVersionUrl</code> to <code>https://nodejs.org/dist/index.json</code> and
+<code>LatestVersionStrategy</code> to <code>node-downloads</code>. This selects the highest stable
+release with a Windows x64 ZIP, including non-LTS releases.</p>
+<p><strong>Possible enhancement:</strong> Add a generic JSON discovery strategy if other tools
+need similar feeds, with configurable version and stable-release fields.</p>
+<h4 id="ripgrep-msvc">RipGrep MSVC<a class="headerlink" href="#ripgrep-msvc" title="Anchor link to this section for reference">&para;</a></h4>
+<p>The ripgrep executable does not provide Windows file-version metadata, so its
+manifest entry uses <code>StoredHash</code> to recognize and verify the pinned version.
+Manifest version updates remove outdated hashes rather than refresh them.
+After updating ripgrep's version, set <code>StoredHash</code> to the SHA-256 of <code>rg.exe</code>
+from the corresponding trusted release archive before installing it.</p>
+<h4 id="windows-terminal">Windows Terminal<a class="headerlink" href="#windows-terminal" title="Anchor link to this section for reference">&para;</a></h4>
+<p>The Windows Terminal entry installs the x64 MSIX package for the current user
+and updates it in place. Its package manifest hash identifies the pinned
+version; after a version update, calculate a new hash from the x64 MSIX inside
+the corresponding trusted release bundle.</p>
+<p>Windows cannot update Terminal while its package is in use. Save your work and
+close all Windows Terminal windows, then run the installation from an elevated
+Windows PowerShell window hosted by Windows Console Host. If PowerShell opens
+in Terminal, first select <strong>Windows Console Host</strong> as the default terminal
+application in Windows settings. From the repository directory, run:</p>
+<div class="highlight"><pre><span></span><code><span class="n">sdo</span> <span class="n">tool</span> <span class="n">install</span> <span class="p">-</span><span class="n">-manifest</span> <span class="p">.\</span><span class="n">dev-setup</span><span class="p">\</span><span class="n">apps</span><span class="p">.</span><span class="n">yaml</span> <span class="p">-</span><span class="n">-name</span> <span class="s2">"Windows Terminal"</span>
+</code></pre></div>
+<p>Windows installs each MSIX version in a different directory. SDO only checks
+the directory for the pinned version, so an older or newer installed version
+can be reported as not installed and cannot be uninstalled through this entry.
+Use Windows Settings or <code>Get-AppxPackage</code> to manage a different installed version.
+Older Windows 10 systems may also require the VC++ v14 Desktop Framework
+Package, as described in the
+<a href="https://github.com/microsoft/terminal#via-github">Windows Terminal installation instructions</a>.</p>
+<h4 id="wsl-and-ubuntu">WSL and Ubuntu<a class="headerlink" href="#wsl-and-ubuntu" title="Anchor link to this section for reference">&para;</a></h4>
+<p>The WSL manifest entry installs the x64 WSL platform package, not Ubuntu or
+the required Windows optional features. Enable the features in an elevated
+PowerShell session and restart Windows when prompted:</p>
+<div class="highlight"><pre><span></span><code><span class="n">dism</span><span class="p">.</span><span class="n">exe</span> <span class="p">/</span><span class="n">online</span> <span class="p">/</span><span class="nb">enable-feature</span> <span class="p">/</span><span class="n">featurename</span><span class="p">:</span><span class="n">Microsoft-Windows-Subsystem-Linux</span> <span class="p">/</span><span class="n">all</span> <span class="p">/</span><span class="n">norestart</span>
+<span class="n">dism</span><span class="p">.</span><span class="n">exe</span> <span class="p">/</span><span class="n">online</span> <span class="p">/</span><span class="nb">enable-feature</span> <span class="p">/</span><span class="n">featurename</span><span class="p">:</span><span class="n">VirtualMachinePlatform</span> <span class="p">/</span><span class="n">all</span> <span class="p">/</span><span class="n">norestart</span>
+</code></pre></div>
+<p>WSL 2 also requires hardware virtualization. After restarting, install the
+platform from an elevated PowerShell session:</p>
+<div class="highlight"><pre><span></span><code><span class="n">sdo</span> <span class="n">tool</span> <span class="n">install</span> <span class="p">-</span><span class="n">-manifest</span> <span class="p">.\</span><span class="n">dev-setup</span><span class="p">\</span><span class="n">apps</span><span class="p">.</span><span class="n">yaml</span> <span class="p">-</span><span class="n">-name</span> <span class="n">WSL</span>
+</code></pre></div>
+<p>Install Ubuntu separately for the intended Windows user, unless it is already
+listed by <code>wsl --list --verbose</code>:</p>
+<div class="highlight"><pre><span></span><code><span class="n">wsl</span> <span class="p">-</span><span class="n">-install</span> <span class="n">-d</span> <span class="n">Ubuntu</span>
+</code></pre></div>
+<p>Follow the prompts to complete Ubuntu's initial user setup. See Microsoft's
+<a href="https://learn.microsoft.com/en-us/windows/wsl/install">WSL installation guide</a>
+for prerequisites and troubleshooting.</p>
 <hr />
 <h3 id="3-dev-setupps1">3. <code>dev-setup.ps1</code><a class="headerlink" href="#3-dev-setupps1" title="Anchor link to this section for reference">&para;</a></h3>
 <p>This PowerShell script automates the installation of tools and sets up the development environment.</p>
