@@ -649,6 +649,7 @@ namespace Nbuild
             }
 
             var updatedContent = content;
+            var clearedHashes = new List<(string Name, string Version)>();
             foreach (var (app, latestVersion) in updates)
             {
                 if (string.IsNullOrWhiteSpace(app.Name) || string.IsNullOrWhiteSpace(app.Version))
@@ -670,6 +671,14 @@ namespace Nbuild
                     app.Version,
                     latestVersion,
                     StringComparison.OrdinalIgnoreCase);
+                if (!string.IsNullOrWhiteSpace(app.StoredHash))
+                {
+                    replacementBlock = Regex.Replace(
+                        replacementBlock,
+                        @"(?m)^[ \t]*StoredHash:[^\r\n]*(?:\r?\n|$)",
+                        string.Empty);
+                    clearedHashes.Add((app.Name, latestVersion));
+                }
                 updatedContent = updatedContent.Remove(blockMatch.Groups["block"].Index, block.Length)
                     .Insert(blockMatch.Groups["block"].Index, replacementBlock);
             }
@@ -683,6 +692,11 @@ namespace Nbuild
                 return ResultHelper.Fail(-1, $"Failed to write manifest '{resolvedPath}': {exception.Message}");
             }
 
+            foreach (var (appName, version) in clearedHashes)
+            {
+                ConsoleHelper.WriteWarning(
+                    $"Removed the outdated stored hash for '{appName}'; provide a hash for version {version}.");
+            }
             ConsoleHelper.WriteSuccess($"Updated manifest: {resolvedPath}");
             return ResultHelper.Success();
         }

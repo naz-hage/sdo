@@ -899,6 +899,8 @@ directory. All applications are updated by default; use `--name` (`-n`) to
 limit the maintenance action to one application. Use `--dry-run` (`-dr`) to
 preview version changes without modifying the manifest. This command updates
 the manifest only and does not install, uninstall, or download applications.
+When a version changes, its outdated `StoredHash` is removed; calculate a new
+hash from the corresponding trusted release before using hash-based detection.
 Applications whose latest version cannot be resolved are reported separately;
 the dry run still displays all other available changes and leaves the manifest
 unchanged. Unresolved applications are warnings and do not prevent the

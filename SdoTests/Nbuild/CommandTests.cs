@@ -148,6 +148,7 @@ namespace NbuildTests
                     InstallPath: 'C:\tools'
                     UninstallCommand: "msiexec.exe"
                     UninstallArgs: "/x go.msi"
+                    StoredHash: "old-go-hash"
                   - Name: "Node.js"
                     Version: "22.21.0"
                     AppFileName: 'C:\tools\node.exe'
@@ -170,12 +171,23 @@ namespace NbuildTests
                     InstallPath: 'C:\tools'
                     UninstallCommand: "cmd.exe"
                     UninstallArgs: "/c exit 0"
+                  - Name: "Unchanged"
+                    Version: "2.1.0"
+                    AppFileName: 'C:\tools\unchanged.exe'
+                    WebDownloadFile: "http://127.0.0.1:{{port}}/unchanged.zip"
+                    DownloadedFile: "unchanged.zip"
+                    InstallCommand: "cmd.exe"
+                    InstallArgs: "/c exit 0"
+                    InstallPath: 'C:\tools'
+                    UninstallCommand: "cmd.exe"
+                    UninstallArgs: "/c exit 0"
+                    StoredHash: "unchanged-hash"
                 """);
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
             var responseTask = Task.Run(async () =>
             {
                 var requests = new List<string>();
-                for (var i = 0; i < 3; i++)
+                for (var i = 0; i < 4; i++)
                 {
                     using var client = await listener.AcceptTcpClientAsync(timeout.Token);
                     using var stream = client.GetStream();
@@ -219,10 +231,12 @@ namespace NbuildTests
                 var go = apps.Single(app => app.Name == "Go Lang");
                 Assert.AreEqual("1.27.5", go.Version);
                 Assert.AreEqual("https://go.dev/dl/go1.27.5.windows-amd64.msi", go.WebDownloadFile);
+                Assert.IsNull(go.StoredHash);
                 var node = apps.Single(app => app.Name == "Node.js");
                 Assert.AreEqual("26.15.1", node.Version);
                 Assert.AreEqual("https://nodejs.org/dist/v26.15.1/node-v26.15.1-win-x64.zip", node.WebDownloadFile);
                 Assert.AreEqual("2.1.0", apps.Single(app => app.Name == "Other").Version);
+                Assert.AreEqual("unchanged-hash", apps.Single(app => app.Name == "Unchanged").StoredHash);
             }
             finally
             {

@@ -131,6 +131,9 @@ required to include a version or release tag.
 Azure CLI similarly uses `https://github.com/Azure/azure-cli` to discover
 releases while downloading its MSI from Azure Blob Storage. Without this
 discovery URL, the versioned installer URL reports the pinned version.
+Its `StoredHash` identifies the installed Azure CLI core `__init__.pyc`,
+which contains the CLI version; the `az.cmd` launcher is not version-specific.
+Calculate the hash from that file in the corresponding trusted MSI release.
 
 For Go, set `LatestVersionUrl` to `https://go.dev/dl/?mode=json` and
 `LatestVersionStrategy` to `go-downloads`. This discovers the newest stable
@@ -147,9 +150,34 @@ need similar feeds, with configurable version and stable-release fields.
 
 The ripgrep executable does not provide Windows file-version metadata, so its
 manifest entry uses `StoredHash` to recognize and verify the pinned version.
-Manifest version updates do not refresh this hash. After updating ripgrep's
-version, update `StoredHash` to the SHA-256 of `rg.exe` from the corresponding
-trusted release archive before installing it.
+Manifest version updates remove outdated hashes rather than refresh them.
+After updating ripgrep's version, set `StoredHash` to the SHA-256 of `rg.exe`
+from the corresponding trusted release archive before installing it.
+
+#### Windows Terminal
+
+The Windows Terminal entry installs the x64 MSIX package for the current user
+and updates it in place. Its package manifest hash identifies the pinned
+version; after a version update, calculate a new hash from the x64 MSIX inside
+the corresponding trusted release bundle.
+
+Windows cannot update Terminal while its package is in use. Save your work and
+close all Windows Terminal windows, then run the installation from an elevated
+Windows PowerShell window hosted by Windows Console Host. If PowerShell opens
+in Terminal, first select **Windows Console Host** as the default terminal
+application in Windows settings. From the repository directory, run:
+
+```powershell
+sdo tool install --manifest .\dev-setup\apps.yaml --name "Windows Terminal"
+```
+
+Windows installs each MSIX version in a different directory. SDO only checks
+the directory for the pinned version, so an older or newer installed version
+can be reported as not installed and cannot be uninstalled through this entry.
+Use Windows Settings or `Get-AppxPackage` to manage a different installed version.
+Older Windows 10 systems may also require the VC++ v14 Desktop Framework
+Package, as described in the
+[Windows Terminal installation instructions](https://github.com/microsoft/terminal#via-github).
 
 #### WSL and Ubuntu
 

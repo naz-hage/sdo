@@ -13,7 +13,9 @@
 
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Nbuild;
+using System.Diagnostics;
 using System.Reflection;
+using System.Text;
 
 namespace NbuildTests
 {
@@ -51,6 +53,59 @@ namespace NbuildTests
             Assert.AreEqual("Azure/azure-cli", repository);
             Assert.IsTrue(Command.TryExtractVersion("azure-cli-2.94.1", out var version));
             Assert.AreEqual("2.94.1", version);
+        }
+
+        [TestMethod]
+        public void WindowsTerminal_UsesVersionedPackageManifestForDetection()
+        {
+            var manifestPath = Path.Combine(AppContext.BaseDirectory, "apps.yaml");
+            var app = Command.GetApps(manifestPath).Single(app => app.Name == "Windows Terminal");
+
+            Assert.IsTrue(Command.TryParseGitHubRepository(app.WebDownloadFile, out var repository));
+            Assert.AreEqual("microsoft/terminal", repository);
+            Assert.AreEqual("AppxManifest.xml", Path.GetFileName(app.AppFileName));
+            StringAssert.Contains(app.InstallPath, $"Microsoft.WindowsTerminal_{app.Version}_x64__");
+            Assert.IsTrue(app.UpdateInPlace);
+            Assert.IsTrue(System.Text.RegularExpressions.Regex.IsMatch(app.StoredHash ?? "", "^[a-fA-F0-9]{64}$"));
+        }
+
+        [TestMethod]
+        [DataRow(0, false)]
+        [DataRow(-2147009278, true)]
+        [DataRow(-2147024891, false)]
+        public void WindowsTerminal_InstallReportsGuidanceOnlyForPackageInUse(int errorCode, bool showsGuidance)
+        {
+            var manifestPath = Path.Combine(AppContext.BaseDirectory, "apps.yaml");
+            var app = Command.GetApps(manifestPath).Single(app => app.Name == "Windows Terminal");
+            const string commandPrefix = "-NoProfile -NonInteractive -Command \"";
+            Assert.IsNotNull(app.InstallArgs);
+            Assert.IsTrue(app.InstallArgs.StartsWith(commandPrefix, StringComparison.Ordinal));
+            Assert.IsTrue(app.InstallArgs.EndsWith('"'));
+            var command = app.InstallArgs[commandPrefix.Length..^1];
+            var failure = errorCode == 0
+                ? string.Empty
+                : $"throw [System.Runtime.InteropServices.COMException]::new('test failure', {errorCode})";
+            var script = $"function Add-AppxPackage {{ {failure} }}; {command}";
+            var encodedCommand = Convert.ToBase64String(Encoding.Unicode.GetBytes(script));
+            using var process = new Process
+            {
+                StartInfo = new ProcessStartInfo
+                {
+                    FileName = "powershell.exe",
+                    Arguments = $"-NoProfile -NonInteractive -EncodedCommand {encodedCommand}",
+                    UseShellExecute = false,
+                    RedirectStandardError = true,
+                    RedirectStandardOutput = true
+                }
+            };
+
+            process.Start();
+            var error = process.StandardError.ReadToEnd();
+            process.WaitForExit();
+
+            Assert.AreEqual(errorCode != 0, process.ExitCode != 0);
+            Assert.AreEqual(errorCode != 0, error.Contains("test failure", StringComparison.Ordinal));
+            Assert.AreEqual(showsGuidance, error.Contains("Close all Windows Terminal windows", StringComparison.Ordinal));
         }
 
         private void ValidateAppsYamlFile(string appsYamlPath)
